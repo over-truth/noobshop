@@ -1,0 +1,218 @@
+openapi: 3.1.0
+info:
+  title: noobshop Public API
+  version: 1.0.0
+  description: |
+    Merchant-owned commerce API. Every request is scoped to one store through
+    an API key (`Authorization: Bearer nsk_...`). The same contract is served by
+    the TypeScript prototype (`/api/v1`) and implemented by the Java backend
+    (`backend-java`), so merchants can migrate between deployments.
+servers:
+  - url: http://localhost:3000/api/v1
+    description: Local prototype
+security:
+  - bearerAuth: []
+tags:
+  - name: shop
+  - name: products
+  - name: orders
+  - name: customers
+  - name: discounts
+  - name: webhooks
+paths:
+  /shop:
+    get:
+      tags: [shop]
+      summary: Get the current shop
+      responses:
+        "200":
+          description: Shop profile
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Shop" }
+  /products:
+    get:
+      tags: [products]
+      summary: List products
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: status, in: query, schema: { type: string, enum: [draft, active, archived] } }
+      responses:
+        "200":
+          description: Product list
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: "#/components/schemas/Product" } }
+    post:
+      tags: [products]
+      summary: Create a product
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ProductCreate" }
+      responses:
+        "201":
+          description: Created product
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Product" }
+  /products/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [products]
+      summary: Get one product with variants
+      responses:
+        "200":
+          description: Product
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Product" }
+        "400": { $ref: "#/components/responses/Error" }
+    patch:
+      tags: [products]
+      summary: Update a product
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ProductUpdate" }
+      responses:
+        "200":
+          description: Updated product
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Product" }
+    delete:
+      tags: [products]
+      summary: Delete a product
+      responses:
+        "200":
+          description: Deleted
+  /products/{id}/variants:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [products]
+      summary: List variants of a product
+      responses:
+        "200":
+          description: Variants
+  /orders:
+    get:
+      tags: [orders]
+      summary: List orders
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: financial_status, in: query, schema: { type: string, enum: [pending, paid, refunded, partially_refunded, voided] } }
+      responses:
+        "200":
+          description: Orders
+  /orders/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [orders]
+      summary: Get one order with items
+      responses:
+        "200":
+          description: Order
+    patch:
+      tags: [orders]
+      summary: Update note or tags
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                note: { type: string }
+                tags: { type: array, items: { type: string } }
+      responses:
+        "200":
+          description: Updated order
+  /customers:
+    get:
+      tags: [customers]
+      summary: Customers aggregated by email
+      responses:
+        "200":
+          description: Customer list
+  /discounts:
+    get:
+      tags: [discounts]
+      summary: List discount codes
+      responses:
+        "200":
+          description: Discounts
+  /webhooks:
+    get:
+      tags: [webhooks]
+      summary: List webhook endpoints
+      responses:
+        "200":
+          description: Endpoints
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: Store API key, e.g. `Bearer nsk_...`
+  responses:
+    Error:
+      description: Error
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+  schemas:
+    Error:
+      type: object
+      properties:
+        error: { type: string }
+        message: { type: string }
+    Shop:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        slug: { type: string }
+        baseCurrency: { type: string }
+        locale: { type: string }
+        plan: { type: string }
+    LocalizedText:
+      type: object
+      additionalProperties: { type: string }
+      example: { en: "Linen Tote", zh: "亚麻托特包" }
+    Product:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        slug: { type: string }
+        status: { type: string, enum: [draft, active, archived] }
+        title: { $ref: "#/components/schemas/LocalizedText" }
+        variants: { type: array, items: { type: object } }
+    ProductCreate:
+      type: object
+      required: [slug, title]
+      properties:
+        slug: { type: string }
+        title: { $ref: "#/components/schemas/LocalizedText" }
+        status: { type: string, enum: [draft, active, archived] }
+        variants:
+          type: array
+          items:
+            type: object
+            properties:
+              title: { type: string }
+              priceCents: { type: integer, minimum: 0 }
+              inventoryQty: { type: integer }
+    ProductUpdate:
+      type: object
+      properties:
+        slug: { type: string }
+        status: { type: string, enum: [draft, active, archived] }
+        title: { $ref: "#/components/schemas/LocalizedText" }
+        description: { $ref: "#/components/schemas/LocalizedText" }

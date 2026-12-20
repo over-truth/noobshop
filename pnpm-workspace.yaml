@@ -1,0 +1,10 @@
+packages:
+  - web
+  - backend-java
+  - cli
+  - theme-sdk
+
+allowBuilds:
+  sharp: false
+  unrs-resolver: false
+  esbuild: true

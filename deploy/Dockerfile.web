@@ -1,0 +1,21 @@
+# Build from the repository root:  docker build -f deploy/Dockerfile.web .
+FROM node:24-alpine AS base
+RUN corepack enable && corepack prepare pnpm@11.21.0 --activate
+WORKDIR /app
+
+FROM base AS deps
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY web/package.json web/
+RUN pnpm install --filter web --frozen-lockfile
+
+FROM deps AS build
+COPY web web
+RUN pnpm --filter web exec next build
+
+FROM base AS runtime
+ENV NODE_ENV=production
+COPY --from=build /app/node_modules ./node_modules
+COPY --from=build /app/web ./web
+WORKDIR /app/web
+EXPOSE 3000
+CMD ["pnpm", "start"]
