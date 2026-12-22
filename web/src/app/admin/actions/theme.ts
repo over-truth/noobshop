@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import * as schema from "@/lib/db/schema";
 import { requireStore } from "@/lib/auth";
 import { withStore } from "@/lib/tenant";
@@ -30,7 +30,11 @@ export async function installOfficialThemeAction(_prev: FormState, formData: For
       installedId = row.id;
     }
     const sections = theme.home.map((s, i) => ({ id: `${key}-${s.type}-${i}`, type: s.type, settings: s.settings }));
-    const [home] = await tx.select().from(schema.pages).where(eq(schema.pages.kind, "home")).limit(1);
+    const [home] = await tx
+      .select()
+      .from(schema.pages)
+      .where(and(eq(schema.pages.kind, "home"), eq(schema.pages.storeId, store.id)))
+      .limit(1);
     if (home) {
       await tx.update(schema.pages).set({ sections, themeId: installedId, updatedAt: new Date() }).where(eq(schema.pages.id, home.id));
     } else {

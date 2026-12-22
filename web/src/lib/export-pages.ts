@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import * as schema from "@/lib/db/schema";
 import { withStore } from "@/lib/tenant";
 import type { StorefrontContext, StorefrontProduct } from "@/lib/storefront/context";
@@ -9,10 +9,13 @@ export async function resolveStorefrontContextForExport(storeId: string, kind: s
   return withStore(storeId, async (tx) => {
     const [store] = await tx.select().from(schema.stores).where(eq(schema.stores.id, storeId)).limit(1);
     const locale = store.locale;
-    const products = await tx.select().from(schema.products).where(eq(schema.products.status, "active"));
-    const variants = await tx.select().from(schema.productVariants);
-    const collections = await tx.select().from(schema.collections);
-    const pagesRows = await tx.select().from(schema.pages);
+    const products = await tx
+      .select()
+      .from(schema.products)
+      .where(and(eq(schema.products.status, "active"), eq(schema.products.storeId, storeId)));
+    const variants = await tx.select().from(schema.productVariants).where(eq(schema.productVariants.storeId, storeId));
+    const collections = await tx.select().from(schema.collections).where(eq(schema.collections.storeId, storeId));
+    const pagesRows = await tx.select().from(schema.pages).where(eq(schema.pages.storeId, storeId));
     const themes = await tx.select().from(schema.themes).where(eq(schema.themes.storeId, storeId));
     const themeRow = themes.find((t) => t.status === "installed") ?? themes[0];
 

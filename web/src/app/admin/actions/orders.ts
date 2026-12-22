@@ -118,17 +118,21 @@ export async function bulkOrdersAction(formData: FormData): Promise<void> {
   if (ids.length === 0) return;
   await withStore(store.id, async (tx) => {
     if (op === "fulfill") {
-      await tx.update(schema.orders).set({ fulfillmentStatus: "fulfilled" }).where(inArray(schema.orders.id, ids));
+      await tx.update(schema.orders).set({ fulfillmentStatus: "fulfilled" }).where(and(inArray(schema.orders.id, ids), eq(schema.orders.storeId, store.id)));
     } else if (op === "tag") {
       const tag = String(formData.get("tag") ?? "").trim();
       if (!tag) return;
       for (const id of ids) {
-        const [row] = await tx.select().from(schema.orders).where(eq(schema.orders.id, id)).limit(1);
+        const [row] = await tx
+          .select()
+          .from(schema.orders)
+          .where(and(eq(schema.orders.id, id), eq(schema.orders.storeId, store.id)))
+          .limit(1);
         const tags = Array.from(new Set([...((row?.tags as string[]) ?? []), tag]));
-        await tx.update(schema.orders).set({ tags }).where(eq(schema.orders.id, id));
+        await tx.update(schema.orders).set({ tags }).where(and(eq(schema.orders.id, id), eq(schema.orders.storeId, store.id)));
       }
     } else if (op === "archive") {
-      await tx.update(schema.orders).set({ tags: ["archived"] }).where(inArray(schema.orders.id, ids));
+      await tx.update(schema.orders).set({ tags: ["archived"] }).where(and(inArray(schema.orders.id, ids), eq(schema.orders.storeId, store.id)));
     }
   });
   revalidatePath("/admin/orders");
@@ -137,7 +141,11 @@ export async function bulkOrdersAction(formData: FormData): Promise<void> {
 // CSV export of orders (also served by /admin/orders/export).
 export async function ordersCsv(storeId: string): Promise<string> {
   const rows = await withStore(storeId, async (tx) => {
-    const orders = await tx.select().from(schema.orders).orderBy(desc(schema.orders.placedAt));
+    const orders = await tx
+      .select()
+      .from(schema.orders)
+      .where(eq(schema.orders.storeId, storeId))
+      .orderBy(desc(schema.orders.placedAt));
     return orders;
   });
   const header = ["number", "email", "currency", "total", "financial_status", "fulfillment_status", "placed_at", "tags"];

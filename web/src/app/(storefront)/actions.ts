@@ -3,7 +3,7 @@
 import { cookies } from "next/headers";
 import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import * as schema from "@/lib/db/schema";
 import { findStoreByHostname, findStoreBySlug } from "@/lib/tenant-lookup";
 import { withStore } from "@/lib/tenant";
@@ -34,13 +34,17 @@ export async function addToCartAction(formData: FormData): Promise<ActionResult>
   if (!store) return fail("Store not found");
 
   return withStore(store.id, async (tx) => {
-    const [variant] = await tx.select().from(schema.productVariants).where(eq(schema.productVariants.id, variantId)).limit(1);
+    const [variant] = await tx
+      .select()
+      .from(schema.productVariants)
+      .where(and(eq(schema.productVariants.id, variantId), eq(schema.productVariants.storeId, store.id)))
+      .limit(1);
     if (!variant) return fail("Variant not found");
     if (variant.trackInventory && variant.inventoryQty < quantity) return fail("Not enough stock");
 
     const jar = await cookies();
     const token = jar.get(CART_COOKIE)?.value;
-    let cart = token ? (await tx.select().from(schema.carts).where(eq(schema.carts.token, token)).limit(1))[0] : undefined;
+    let cart = token ? (await tx.select().from(schema.carts).where(and(eq(schema.carts.token, token), eq(schema.carts.storeId, store.id))).limit(1))[0] : undefined;
     if (!cart) {
       const newToken = crypto.randomUUID().replaceAll("-", "");
       [cart] = await tx.insert(schema.carts).values({ storeId: store.id, token: newToken, items: [] }).returning();
@@ -48,7 +52,11 @@ export async function addToCartAction(formData: FormData): Promise<ActionResult>
     }
 
     const items = [...((cart.items as { variantId: string; quantity: number; priceCents: number; title: string }[]) ?? [])];
-    const [product] = await tx.select().from(schema.products).where(eq(schema.products.id, variant.productId)).limit(1);
+    const [product] = await tx
+      .select()
+      .from(schema.products)
+      .where(and(eq(schema.products.id, variant.productId), eq(schema.products.storeId, store.id)))
+      .limit(1);
     const existing = items.find((i) => i.variantId === variantId);
     const title = `${(product?.title as Record<string, string>)?.en ?? "Product"}${variant.title !== "Default" ? ` - ${variant.title}` : ""}`;
     if (existing) existing.quantity = Math.min(99, existing.quantity + quantity);
@@ -80,7 +88,7 @@ export async function applyDiscountAction(formData: FormData): Promise<ActionRes
   const token = jar.get(CART_COOKIE)?.value;
   if (!token) return fail("Your cart is empty");
   return withStore(store.id, async (tx) => {
-    const [cart] = await tx.select().from(schema.carts).where(eq(schema.carts.token, token)).limit(1);
+    const [cart] = await tx.select().from(schema.carts).where(and(eq(schema.carts.token, token), eq(schema.carts.storeId, store.id))).limit(1);
     if (!cart) return fail("Your cart is empty");
     await tx.update(schema.carts).set({ discountCode: code || null }).where(eq(schema.carts.id, cart.id));
     return { ok: true, message: code ? `Discount ${code} applied` : "Discount removed" };
@@ -95,7 +103,7 @@ export async function removeFromCartAction(formData: FormData): Promise<ActionRe
   const token = jar.get(CART_COOKIE)?.value;
   if (!token) return fail("Your cart is empty");
   const result = await withStore(store.id, async (tx) => {
-    const [cart] = await tx.select().from(schema.carts).where(eq(schema.carts.token, token)).limit(1);
+    const [cart] = await tx.select().from(schema.carts).where(and(eq(schema.carts.token, token), eq(schema.carts.storeId, store.id))).limit(1);
     if (!cart) return fail("Your cart is empty");
     const items = ((cart.items as { variantId: string }[]) ?? []).filter((i) => i.variantId !== variantId);
     await tx.update(schema.carts).set({ items, updatedAt: new Date() }).where(eq(schema.carts.id, cart.id));

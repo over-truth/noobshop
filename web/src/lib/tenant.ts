@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
 import type { PgTransaction } from "drizzle-orm/pg-core";
 import type { PgliteQueryResultHKT } from "drizzle-orm/pglite";
-import { getDb, withDbLock, rawQuery, type Db } from "./db/client";
+import { getDb, usingPostgres, withDbLock, rawQuery, type Db } from "./db/client";
 import * as schema from "./db/schema";
 
 export type TenantTx = PgTransaction<PgliteQueryResultHKT, typeof schema, any>;
@@ -10,13 +10,16 @@ export type TenantTx = PgTransaction<PgliteQueryResultHKT, typeof schema, any>;
 // session variable read by the RLS policies (app.store_id).
 export async function withStore<T>(storeId: string, fn: (tx: TenantTx) => Promise<T>): Promise<T> {
   const db = await getDb();
-  // The whole transaction holds the database lock (single embedded connection).
-  return withDbLock(() =>
+  const run = () =>
     db.transaction(async (tx) => {
       await tx.execute(sql`select set_config('app.store_id', ${storeId}, true)`);
       return fn(tx);
-    }),
-  );
+    });
+  // The embedded PGlite driver has a single connection, so its transactions
+  // must be serialized process-wide. A served Postgres has a real connection
+  // pool — serializing there would throttle the whole app to one transaction
+  // at a time, so only the embedded path takes the lock.
+  return usingPostgres() ? run() : withDbLock(run);
 }
 
 export type StoreRow = typeof schema.stores.$inferSelect;

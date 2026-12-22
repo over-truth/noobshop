@@ -1,5 +1,5 @@
 import type { MetadataRoute } from "next";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import * as schema from "@/lib/db/schema";
 import { findStoreBySlug } from "@/lib/tenant-lookup";
 import { withStore } from "@/lib/tenant";
@@ -13,8 +13,14 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const store = await findStoreBySlug(process.env.DEFAULT_STORE_SLUG ?? "demo");
   if (!store) return [];
   return withStore(store.id, async (tx) => {
-    const products = await tx.select().from(schema.products).where(eq(schema.products.status, "active"));
-    const pages = await tx.select().from(schema.pages).where(eq(schema.pages.kind, "page"));
+    const products = await tx
+      .select()
+      .from(schema.products)
+      .where(and(eq(schema.products.status, "active"), eq(schema.products.storeId, store.id)));
+    const pages = await tx
+      .select()
+      .from(schema.pages)
+      .where(and(eq(schema.pages.kind, "page"), eq(schema.pages.storeId, store.id)));
     return [
       { url: `${base}/`, changeFrequency: "daily" as const, priority: 1 },
       { url: `${base}/collections/all`, changeFrequency: "daily" as const, priority: 0.8 },

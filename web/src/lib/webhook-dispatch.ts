@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import * as schema from "./db/schema";
 import { withStore } from "./tenant";
 import { deliverWebhook, topicsMatch } from "./webhooks";
@@ -8,7 +8,10 @@ import { deliverWebhook, topicsMatch } from "./webhooks";
 export async function deliverWebhooksBestEffort(storeId: string, topic: string, payload: unknown): Promise<void> {
   try {
     const endpoints = await withStore(storeId, (tx) =>
-      tx.select().from(schema.webhookEndpoints).where(eq(schema.webhookEndpoints.active, true)),
+      tx
+        .select()
+        .from(schema.webhookEndpoints)
+        .where(and(eq(schema.webhookEndpoints.active, true), eq(schema.webhookEndpoints.storeId, storeId))),
     );
     for (const endpoint of endpoints) {
       if (!topicsMatch(endpoint.topics, topic)) continue;

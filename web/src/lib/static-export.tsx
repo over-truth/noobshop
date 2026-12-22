@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import * as schema from "@/lib/db/schema";
 import { withStore } from "@/lib/tenant";
 import type { StorefrontContext } from "@/lib/storefront/context";
@@ -44,9 +44,12 @@ export function escapeHtml(value: string): string {
 // Collects every page that belongs in the static export.
 export async function collectExportPages(storeId: string) {
   return withStore(storeId, async (tx) => {
-    const pages = await tx.select().from(schema.pages);
-    const products = await tx.select().from(schema.products).where(eq(schema.products.status, "active"));
-    const collections = await tx.select().from(schema.collections);
+    const pages = await tx.select().from(schema.pages).where(eq(schema.pages.storeId, storeId));
+    const products = await tx
+      .select()
+      .from(schema.products)
+      .where(and(eq(schema.products.status, "active"), eq(schema.products.storeId, storeId)));
+    const collections = await tx.select().from(schema.collections).where(eq(schema.collections.storeId, storeId));
     return {
       pages: pages.map((p) => ({ kind: p.kind, handle: p.handle })),
       productSlugs: products.map((p) => p.slug),

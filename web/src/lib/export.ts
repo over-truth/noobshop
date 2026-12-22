@@ -1,3 +1,4 @@
+import { eq } from "drizzle-orm";
 import { withStore } from "./tenant";
 import * as schema from "./db/schema";
 
@@ -25,24 +26,24 @@ export async function exportStoreData(storeId: string) {
       popups,
       customers,
     ] = await Promise.all([
-      tx.select().from(schema.stores),
-      tx.select().from(schema.products),
-      tx.select().from(schema.productVariants),
-      tx.select().from(schema.collections),
-      tx.select().from(schema.orders),
-      tx.select().from(schema.orderItems),
-      tx.select().from(schema.fulfillments),
-      tx.select().from(schema.refunds),
-      tx.select().from(schema.discounts),
-      tx.select().from(schema.emailSubscribers),
-      tx.select().from(schema.pages),
-      tx.select().from(schema.themes),
-      tx.select().from(schema.shippingProfiles),
-      tx.select().from(schema.shippingRates),
-      tx.select().from(schema.taxSettings),
-      tx.select().from(schema.currencyRates),
-      tx.select().from(schema.popups),
-      tx.selectDistinct({ email: schema.orders.email }).from(schema.orders),
+      tx.select().from(schema.stores).where(eq(schema.stores.id, storeId)),
+      tx.select().from(schema.products).where(eq(schema.products.storeId, storeId)),
+      tx.select().from(schema.productVariants).where(eq(schema.productVariants.storeId, storeId)),
+      tx.select().from(schema.collections).where(eq(schema.collections.storeId, storeId)),
+      tx.select().from(schema.orders).where(eq(schema.orders.storeId, storeId)),
+      tx.select().from(schema.orderItems).where(eq(schema.orderItems.storeId, storeId)),
+      tx.select().from(schema.fulfillments).where(eq(schema.fulfillments.storeId, storeId)),
+      tx.select().from(schema.refunds).where(eq(schema.refunds.storeId, storeId)),
+      tx.select().from(schema.discounts).where(eq(schema.discounts.storeId, storeId)),
+      tx.select().from(schema.emailSubscribers).where(eq(schema.emailSubscribers.storeId, storeId)),
+      tx.select().from(schema.pages).where(eq(schema.pages.storeId, storeId)),
+      tx.select().from(schema.themes).where(eq(schema.themes.storeId, storeId)),
+      tx.select().from(schema.shippingProfiles).where(eq(schema.shippingProfiles.storeId, storeId)),
+      tx.select().from(schema.shippingRates).where(eq(schema.shippingRates.storeId, storeId)),
+      tx.select().from(schema.taxSettings).where(eq(schema.taxSettings.storeId, storeId)),
+      tx.select().from(schema.currencyRates).where(eq(schema.currencyRates.storeId, storeId)),
+      tx.select().from(schema.popups).where(eq(schema.popups.storeId, storeId)),
+      tx.selectDistinct({ email: schema.orders.email }).from(schema.orders).where(eq(schema.orders.storeId, storeId)),
     ]);
     // Never export secrets (Stripe keys, API key hashes, session tokens).
     const store = storeRow.map((s) => {

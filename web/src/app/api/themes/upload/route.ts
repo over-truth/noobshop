@@ -1,5 +1,5 @@
 import { cookies } from "next/headers";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import * as schema from "@/lib/db/schema";
 import { getActiveStore, can } from "@/lib/auth";
 import { findStoreBySlug } from "@/lib/tenant-lookup";
@@ -49,7 +49,11 @@ export async function POST(request: Request): Promise<Response> {
   );
   await withStore(store.id, async (tx) => {
     await tx.update(schema.themes).set({ status: "installed" }).where(eq(schema.themes.id, themeRow.id));
-    const [home] = await tx.select().from(schema.pages).where(eq(schema.pages.kind, "home")).limit(1);
+    const [home] = await tx
+      .select()
+      .from(schema.pages)
+      .where(and(eq(schema.pages.kind, "home"), eq(schema.pages.storeId, store.id)))
+      .limit(1);
     if (home && theme.presets.home.length > 0) {
       const sections = theme.presets.home.map((s, i) => ({
         id: `${s.type}-${i}-${Date.now()}`,

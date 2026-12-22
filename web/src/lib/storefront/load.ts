@@ -1,5 +1,5 @@
 import { cookies, headers } from "next/headers";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import * as schema from "@/lib/db/schema";
 import { findStoreByHostname, findStoreBySlug } from "@/lib/tenant-lookup";
 import { withStore } from "@/lib/tenant";
@@ -46,11 +46,17 @@ export async function loadStorefrontContext(opts: {
   const currencyCookie = jar.get(CURRENCY_COOKIE_KEY)?.value ?? store.baseCurrency;
   const cartToken = jar.get(CART_COOKIE_KEY)?.value;
 
+  // Explicit store_id filters are defense-in-depth on top of RLS: a DB role
+  // that owns the tables (or is a superuser) bypasses RLS entirely, and the
+  // storefront must never depend on the connection role for tenant isolation.
   return withStore(store.id, async (tx) => {
-    const products = await tx.select().from(schema.products).where(eq(schema.products.status, "active"));
-    const variants = await tx.select().from(schema.productVariants);
-    const collections = await tx.select().from(schema.collections);
-    const pagesRows = await tx.select().from(schema.pages);
+    const products = await tx
+      .select()
+      .from(schema.products)
+      .where(and(eq(schema.products.status, "active"), eq(schema.products.storeId, store.id)));
+    const variants = await tx.select().from(schema.productVariants).where(eq(schema.productVariants.storeId, store.id));
+    const collections = await tx.select().from(schema.collections).where(eq(schema.collections.storeId, store.id));
+    const pagesRows = await tx.select().from(schema.pages).where(eq(schema.pages.storeId, store.id));
     const themes = await tx.select().from(schema.themes).where(eq(schema.themes.storeId, store.id));
     const themeRow = themes.find((t) => t.status === "installed") ?? themes[0];
     const theme: StorefrontTheme = themeRow
@@ -103,15 +109,27 @@ export async function loadStorefrontContext(opts: {
 
     let cartCount = 0;
     if (cartToken) {
-      const [cart] = await tx.select().from(schema.carts).where(eq(schema.carts.token, cartToken)).limit(1);
+      const [cart] = await tx
+        .select()
+        .from(schema.carts)
+        .where(and(eq(schema.carts.token, cartToken), eq(schema.carts.storeId, store.id)))
+        .limit(1);
       cartCount = ((cart?.items as { quantity: number }[]) ?? []).reduce((n, i) => n + i.quantity, 0);
     }
 
-    const [popup] = await tx.select().from(schema.popups).where(eq(schema.popups.active, true)).limit(1);
+    const [popup] = await tx
+      .select()
+      .from(schema.popups)
+      .where(and(eq(schema.popups.active, true), eq(schema.popups.storeId, store.id)))
+      .limit(1);
 
     const [rateRow] =
       currencyCookie !== store.baseCurrency
-        ? await tx.select().from(schema.currencyRates).where(eq(schema.currencyRates.currency, currencyCookie)).limit(1)
+        ? await tx
+            .select()
+            .from(schema.currencyRates)
+            .where(and(eq(schema.currencyRates.currency, currencyCookie), eq(schema.currencyRates.storeId, store.id)))
+            .limit(1)
         : [];
 
     const contentPages = pagesRows.filter((p) => p.kind === "page" && p.handle && p.published);

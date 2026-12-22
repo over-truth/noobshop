@@ -42,6 +42,39 @@ describe("multi-tenancy", () => {
     await client.close();
   });
 
+  // Regression: queries must filter by store explicitly, not rely on RLS
+  // alone — a DATABASE_URL pointing at the table owner or a superuser
+  // bypasses RLS, and tenant data would leak across stores (this is how the
+  // storefront once served another store's home page). These tests therefore
+  // deliberately stay on the superuser connection (no SET ROLE).
+  it("export and public API stay tenant-scoped even when RLS is bypassed", async () => {
+    const { client, db } = await createTestDb();
+    const [storeA] = await db.insert(schema.stores).values({ name: "Store A", slug: "store-a" }).returning();
+    const [storeB] = await db.insert(schema.stores).values({ name: "Store B", slug: "store-b" }).returning();
+    await db.insert(schema.products).values([
+      { storeId: storeA.id, slug: "a-product", title: { en: "A" } },
+      { storeId: storeB.id, slug: "b-product", title: { en: "B" } },
+    ]);
+    await db.insert(schema.orders).values([
+      { storeId: storeA.id, number: 1001, email: "a@example.com" },
+      { storeId: storeB.id, number: 1001, email: "b@example.com" },
+    ]);
+
+    const { exportStoreData } = await import("@/lib/export");
+    const exported = await exportStoreData(storeA.id);
+    expect(exported.products.map((p) => p.slug)).toEqual(["a-product"]);
+    expect(exported.orders.map((o) => o.email)).toEqual(["a@example.com"]);
+    expect(exported.customerEmails).toEqual(["a@example.com"]);
+
+    const { api } = await import("@/lib/api");
+    const listed = await api.listProducts(storeA.id, new URLSearchParams());
+    expect(listed.data.map((p) => p.slug)).toEqual(["a-product"]);
+    const orders = await api.listOrders(storeA.id, new URLSearchParams());
+    expect(orders.data.map((o) => o.email)).toEqual(["a@example.com"]);
+    await expect(api.getOrder(storeA.id, orders.data[0].id)).resolves.toMatchObject({ email: "a@example.com" });
+    await client.close();
+  });
+
   it("storefront lookup by slug works without a tenant context", async () => {
     const { client, db } = await setup();
     const result = await db.execute(sql`select * from noobshop_store_by_slug('store-a')`);

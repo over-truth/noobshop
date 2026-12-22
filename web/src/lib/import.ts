@@ -34,7 +34,7 @@ export async function importStoreData(
 
     // Products: dedupe by slug.
     const productIdMap = new Map<string, string>();
-    const existingProducts = await tx.select().from(schema.products);
+    const existingProducts = await tx.select().from(schema.products).where(eq(schema.products.storeId, storeId));
     for (const p of list<Record<string, unknown>>("products")) {
       const oldId = String(p.id);
       const slug = String(p.slug);
@@ -67,7 +67,11 @@ export async function importStoreData(
     // Collections, discounts, pages, subscribers, rates: dedupe by business key.
     for (const c of list<Record<string, unknown>>("collections")) {
       const { id: _id, storeId: _s, ...rest } = c;
-      const dup = await tx.select().from(schema.collections).where(eq(schema.collections.slug, String(c.slug))).limit(1);
+      const dup = await tx
+        .select()
+        .from(schema.collections)
+        .where(and(eq(schema.collections.slug, String(c.slug)), eq(schema.collections.storeId, storeId)))
+        .limit(1);
       if (dup.length > 0) continue;
       await tx.insert(schema.collections).values({ ...(rest as object), storeId } as never);
       bump("collections");
@@ -75,7 +79,11 @@ export async function importStoreData(
 
     for (const d of list<Record<string, unknown>>("discounts")) {
       const { id: _id, storeId: _s, ...rest } = d;
-      const dup = await tx.select().from(schema.discounts).where(sql`upper(${schema.discounts.code}) = ${String(d.code).toUpperCase()}`).limit(1);
+      const dup = await tx
+        .select()
+        .from(schema.discounts)
+        .where(and(sql`upper(${schema.discounts.code}) = ${String(d.code).toUpperCase()}`, eq(schema.discounts.storeId, storeId)))
+        .limit(1);
       if (dup.length > 0) continue;
       await tx.insert(schema.discounts).values({ ...(rest as object), storeId } as never);
       bump("discounts");
@@ -86,7 +94,13 @@ export async function importStoreData(
       const dup = await tx
         .select()
         .from(schema.pages)
-        .where(and(eq(schema.pages.kind, String(p.kind)), sql`coalesce(${schema.pages.handle}, '') = ${String(p.handle ?? "")}`))
+        .where(
+          and(
+            eq(schema.pages.kind, String(p.kind)),
+            sql`coalesce(${schema.pages.handle}, '') = ${String(p.handle ?? "")}`,
+            eq(schema.pages.storeId, storeId),
+          ),
+        )
         .limit(1);
       if (dup.length > 0) continue;
       await tx.insert(schema.pages).values({ ...(rest as object), storeId } as never);
@@ -98,7 +112,12 @@ export async function importStoreData(
       const dup = await tx
         .select()
         .from(schema.emailSubscribers)
-        .where(sql`lower(${schema.emailSubscribers.email}) = ${String(s.email).toLowerCase()}`)
+        .where(
+          and(
+            sql`lower(${schema.emailSubscribers.email}) = ${String(s.email).toLowerCase()}`,
+            eq(schema.emailSubscribers.storeId, storeId),
+          ),
+        )
         .limit(1);
       if (dup.length > 0) continue;
       await tx.insert(schema.emailSubscribers).values({ ...(rest as object), storeId } as never);
@@ -118,7 +137,11 @@ export async function importStoreData(
     const orderIdMap = new Map<string, string>();
     for (const o of list<Record<string, unknown>>("orders")) {
       const { id: _id, storeId: _s, ...rest } = o;
-      const dup = await tx.select().from(schema.orders).where(eq(schema.orders.number, Number(o.number))).limit(1);
+      const dup = await tx
+        .select()
+        .from(schema.orders)
+        .where(and(eq(schema.orders.number, Number(o.number)), eq(schema.orders.storeId, storeId)))
+        .limit(1);
       if (dup.length > 0) {
         orderIdMap.set(String(o.id), dup[0].id);
         continue;
