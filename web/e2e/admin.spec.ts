@@ -86,7 +86,9 @@ test.describe("team roles", () => {
     await login(page, "demo@noobshop.dev", "demo12345");
     await page.goto("/admin/settings/staff");
     await page.fill('input[name="email"]', email);
-    await page.locator('select[name="role"]').first().selectOption("support");
+    // Scope to the invite form: the members table above also has
+    // select[name="role"] controls (per-member role changes).
+    await page.locator("form", { hasText: "添加成员" }).locator('select[name="role"]').selectOption("support");
     await page.getByRole("button", { name: "添加" }).click();
     await expect(page.getByText("已添加成员")).toBeVisible();
 
@@ -97,7 +99,8 @@ test.describe("team roles", () => {
     // The fresh account's own store is active; switch to the demo store via
     // the store switcher, where this user is support.
     await page.goto("/admin");
-    const switcher = page.locator('select[name="storeId"]');
+    // The layout renders the store switcher twice (sidebar + mobile header).
+    const switcher = page.locator('select[name="storeId"]:visible').first();
     if (await switcher.count()) {
       const options = await switcher.locator("option").allTextContents();
       const demoIndex = options.findIndex((o) => o.includes("Aurora"));
