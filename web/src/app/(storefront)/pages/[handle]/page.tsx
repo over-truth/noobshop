@@ -1,7 +1,24 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import type { Metadata } from "next";
 import { SectionRenderer } from "@/lib/theme/render";
-import { loadStorefrontContext, resolveStorefront } from "@/lib/storefront/load";
+import { loadStorefrontContext, resolveStorefront, storefrontUrl } from "@/lib/storefront/load";
+
+export async function generateMetadata({ params, searchParams }: PageProps<"/pages/[handle]">): Promise<Metadata> {
+  const { handle } = await params;
+  const sp = await searchParams;
+  const store = await resolveStorefront({ store: typeof sp.store === "string" ? sp.store : undefined });
+  if (!store) return {};
+  const ctx = await loadStorefrontContext({ store, kind: "page", handle });
+  if (ctx.page.id === "fallback") return {};
+  const title = ctx.page.title[ctx.locale] ?? ctx.page.title.en ?? handle;
+  return {
+    title: `${title} — ${store.name}`,
+    description: store.description ?? undefined,
+    alternates: { canonical: await storefrontUrl(`/pages/${handle}`) },
+    openGraph: { title, description: store.description ?? undefined },
+  };
+}
 
 export default async function ContentPage({ params, searchParams }: PageProps<"/pages/[handle]">) {
   const { handle } = await params;

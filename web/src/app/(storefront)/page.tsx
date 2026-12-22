@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { SectionRenderer } from "@/lib/theme/render";
-import { loadStorefrontContext, resolveStorefront } from "@/lib/storefront/load";
+import { loadStorefrontContext, resolveStorefront, storefrontUrl } from "@/lib/storefront/load";
 import { ProductCard } from "@/lib/theme/render";
 
 export default async function HomePage({ searchParams }: PageProps<"/">) {
@@ -51,6 +51,7 @@ export async function generateMetadata({ searchParams }: PageProps<"/">): Promis
   return {
     title: `${store.name} — ${store.description ?? "Online store"}`,
     description: store.description ?? undefined,
+    alternates: { canonical: await storefrontUrl("/") },
     openGraph: { title: store.name, description: store.description ?? undefined },
   };
 }

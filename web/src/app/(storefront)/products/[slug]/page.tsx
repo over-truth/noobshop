@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { SectionRenderer } from "@/lib/theme/render";
-import { loadStorefrontContext, resolveStorefront } from "@/lib/storefront/load";
+import { loadStorefrontContext, resolveStorefront, storefrontUrl } from "@/lib/storefront/load";
 import { VariantPicker } from "@/lib/theme/interactive";
 
 export default async function ProductPage({ params, searchParams }: PageProps<"/products/[slug]">) {
@@ -76,6 +76,7 @@ export async function generateMetadata({ params, searchParams }: PageProps<"/pro
   return {
     title: `${product.title} — ${store.name}`,
     description: product.description.slice(0, 160),
+    alternates: { canonical: await storefrontUrl(`/products/${slug}`) },
     openGraph: { title: product.title, description: product.description.slice(0, 160), images: product.media[0]?.url },
   };
 }
