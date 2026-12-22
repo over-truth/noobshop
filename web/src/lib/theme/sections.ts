@@ -61,6 +61,7 @@ export const SECTIONS: SectionDefinition[] = [
       { key: "ctaLink", label: "按钮链接", type: "url", default: "/collections/all" },
       { key: "height", label: "高度", type: "select", options: [{ value: "sm", label: "小" }, { value: "md", label: "中" }, { value: "lg", label: "大" }], default: "md" },
       { key: "align", label: "对齐", type: "select", options: [{ value: "left", label: "左" }, { value: "center", label: "居中" }], default: "center" },
+      { key: "layout", label: "布局", type: "select", options: [{ value: "center", label: "居中大图" }, { value: "split", label: "左右分屏" }, { value: "editorial", label: "编辑排版（浅底左对齐）" }], default: "center" },
     ],
   },
   {
@@ -73,6 +74,7 @@ export const SECTIONS: SectionDefinition[] = [
       { key: "collection", label: "集合", type: "collection" },
       { key: "limit", label: "数量", type: "number", default: 8, min: 1, max: 24 },
       { key: "columns", label: "列数", type: "select", options: [{ value: "2", label: "2" }, { value: "3", label: "3" }, { value: "4", label: "4" }], default: "3" },
+      { key: "cardStyle", label: "卡片样式", type: "select", options: [{ value: "rounded", label: "圆角" }, { value: "sharp", label: "直角描边" }, { value: "soft", label: "柔和大圆角" }], default: "rounded" },
     ],
   },
   {
@@ -134,6 +136,7 @@ export const SECTIONS: SectionDefinition[] = [
       { key: "heading", label: "标题", type: "text", localized: true, default: "Join the list" },
       { key: "body", label: "说明", type: "textarea", localized: true, default: "Early access to new drops and offers." },
       { key: "buttonLabel", label: "按钮", type: "text", localized: true, default: "Subscribe" },
+      { key: "align", label: "对齐", type: "select", options: [{ value: "center", label: "居中" }, { value: "left", label: "左对齐" }], default: "center" },
     ],
   },
   {

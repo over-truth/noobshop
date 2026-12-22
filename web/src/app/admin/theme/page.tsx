@@ -5,7 +5,8 @@ import { requireStore } from "@/lib/auth";
 import { withStore } from "@/lib/tenant";
 import { deletePageAction } from "@/app/admin/actions/catalog";
 import { CreatePageForm } from "@/lib/admin/create-page-form";
-import { OfficialThemes } from "@/lib/admin/official-themes";
+import { ThemePreviewCard } from "@/lib/admin/theme-preview";
+import { OFFICIAL_THEMES } from "@/lib/theme/official";
 
 const KIND_LABELS: Record<string, string> = {
   home: "首页",
@@ -78,7 +79,19 @@ export default async function ThemePage() {
         </table>
       </div>
       <CreatePageForm />
-      <OfficialThemes installed={installed?.name ?? ""} />
+      <section className="space-y-3">
+        <div>
+          <h2 className="text-lg font-medium">官方主题</h2>
+          <p className="mt-1 text-sm text-neutral-500">
+            每套主题都有独立的布局（Hero 样式）、卡片样式与配色，上方预览区是按该主题真实渲染的效果。切换后立即应用到首页，之后仍可在编辑器里逐区块调整。
+          </p>
+        </div>
+        <div className="grid gap-4 md:grid-cols-3">
+          {OFFICIAL_THEMES.map((theme) => (
+            <ThemePreviewCard key={theme.key} theme={theme} installed={installed?.name === theme.name} />
+          ))}
+        </div>
+      </section>
     </div>
   );
 }
