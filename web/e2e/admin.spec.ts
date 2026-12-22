@@ -42,6 +42,8 @@ test.describe("merchant admin", () => {
     const code = `E2E${Date.now() % 100000}`;
     await login(page, "demo@noobshop.dev", "demo12345");
     await page.goto("/admin/marketing/discounts");
+    // The create form is collapsed by default; expand it first.
+    await page.getByRole("button", { name: /新建折扣码/ }).click();
     await page.fill('input[name="code"]', code);
     await page.getByRole("button", { name: "创建" }).click();
     await expect(page.getByText("折扣码已创建")).toBeVisible();
