@@ -63,7 +63,8 @@ test.describe("storefront checkout", () => {
     const slugInput = page.locator("section").filter({ hasText: "基本信息" }).locator('input').nth(2);
     await slugInput.fill(slug);
     await page.locator("section").filter({ hasText: "基本信息" }).locator("select").selectOption("active");
-    // One variant row with a price.
+    // One variant row with a price (expand the optional columns first).
+    await page.getByRole("button", { name: /更多字段/ }).click();
     await page.getByRole("button", { name: "添加规格" }).last().click();
     const variantRow = page.locator("section").filter({ hasText: "价格与库存" }).locator("tbody tr").first();
     await variantRow.locator("input").nth(2).fill("19.99");
