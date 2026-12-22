@@ -11,11 +11,10 @@ cross-border DTC sellers. Your store, your data, your API.
 
 | Path | What |
 | --- | --- |
-| `web/` | Next.js 16 full-stack prototype (storefront + admin + API) |
-| `backend-java/` | Java 21 + Spring Boot 3 production backend skeleton |
+| `web/` | Next.js 16 full-stack app (storefront + admin + API) |
 | `cli/` | `noobshop-theme` theme CLI (push/validate theme packages) |
 | `theme-sdk/` | Theme package contract and validator |
-| `openapi.yaml` | Public API contract shared by both backends |
+| `openapi.yaml` | Public API contract |
 | `deploy/` | Docker Compose and self-hosting guide |
 | `docs/` | Product and technical plan |
 | `scripts/` | Repo tooling (migrations bundling, import fixes) |
@@ -37,12 +36,6 @@ add real Stripe test keys in Admin → 设置 → 支付.
 ```bash
 pnpm --filter web exec vitest run    # unit + integration (RLS, discounts, shipping, webhooks, export/import, media, maintenance)
 pnpm --filter web exec playwright test   # E2E: browse -> cart -> checkout -> order in admin
-```
-
-Java backend (JDK 21 + Maven):
-
-```bash
-cd backend-java && mvn test
 ```
 
 ## Media storage

@@ -4,9 +4,8 @@ info:
   version: 1.0.0
   description: |
     Merchant-owned commerce API. Every request is scoped to one store through
-    an API key (`Authorization: Bearer nsk_...`). The same contract is served by
-    the TypeScript prototype (`/api/v1`) and implemented by the Java backend
-    (`backend-java`), so merchants can migrate between deployments.
+    an API key (`Authorization: Bearer nsk_...`). Served by the TypeScript
+    backend at `/api/v1`.
 servers:
   - url: http://localhost:3000/api/v1
     description: Local prototype

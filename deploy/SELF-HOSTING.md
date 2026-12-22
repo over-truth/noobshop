@@ -58,20 +58,6 @@ existing database (default privileges cover future tables, but re-running
 is harmless). Operator scripts other than seed (e.g. `scripts/api-key.ts`)
 also assume the owner/PGlite connection and are not part of the runtime.
 
-## Production backend (Java + Postgres)
-
-`backend-java/` targets a standard Postgres 15+ deployment:
-
-```bash
-cd backend-java
-DATABASE_URL=jdbc:postgresql://localhost:5432/noobshop \
-DATABASE_USER=noobshop DATABASE_PASSWORD=secret \
-mvn spring-boot:run
-```
-
-Flyway applies the same schema and row-level security policies as the
-prototype, so data exported from one deployment imports into the other.
-
 ## Moving a store
 
 1. Admin → 设置 → 数据导出 → 全量导出 JSON (or 店面静态站点 ZIP).

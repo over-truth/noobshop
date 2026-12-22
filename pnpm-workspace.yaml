@@ -1,6 +1,5 @@
 packages:
   - web
-  - backend-java
   - cli
   - theme-sdk
 
