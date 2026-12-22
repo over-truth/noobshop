@@ -1,9 +1,6 @@
 import { redirect } from "next/navigation";
 import { headers } from "next/headers";
-import { eq } from "drizzle-orm";
-import * as schema from "@/lib/db/schema";
-import { findStoreBySlug } from "@/lib/tenant-lookup";
-import { withStore } from "@/lib/tenant";
+import { findCheckoutSessionByToken, findStoreById, findStoreBySlug } from "@/lib/tenant-lookup";
 import { stripeFor } from "@/lib/payments";
 import { finalizeOrder } from "@/app/(storefront)/checkout-actions";
 
@@ -16,14 +13,9 @@ export default async function CheckoutCompletePage({ searchParams }: PageProps<"
   const sessionId = typeof sp.session_id === "string" ? sp.session_id : "";
   if (!token) redirect("/");
 
-  const checkout = await (async () => {
-    const { getDb } = await import("@/lib/db/client");
-    const db = await getDb();
-    const [row] = await db.select().from(schema.checkoutSessions).where(eq(schema.checkoutSessions.token, token)).limit(1);
-    return row;
-  })();
+  const checkout = await findCheckoutSessionByToken(token);
   if (!checkout) redirect("/");
-  const store = await findStoreBySlug((await withStore(checkout.storeId, (tx) => tx.select().from(schema.stores).where(eq(schema.stores.id, checkout.storeId)).limit(1)))[0]?.slug ?? "demo");
+  const store = await findStoreBySlug((await findStoreById(checkout.storeId))?.slug ?? "demo");
   if (!store) redirect("/");
 
   // Verify with Stripe when real keys exist, otherwise trust the local flow.

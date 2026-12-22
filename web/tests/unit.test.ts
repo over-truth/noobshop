@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { hashPassword, verifyPassword } from "@/lib/crypto";
 import { can } from "@/lib/auth";
+import { migrationDatabaseUrl, runtimeDatabaseUrl } from "@/lib/db/client";
 
 describe("password hashing", () => {
   it("verifies the correct password", () => {
@@ -30,5 +31,37 @@ describe("role permissions", () => {
     expect(can("support", "orders")).toBe(true);
     expect(can("support", "orders:refund")).toBe(true);
     expect(can("support", "products")).toBe(false);
+  });
+});
+
+describe("database URL selection", () => {
+  function withEnv(vars: Record<string, string | undefined>, fn: () => void) {
+    const saved = { DATABASE_URL: process.env.DATABASE_URL, APP_DATABASE_URL: process.env.APP_DATABASE_URL };
+    for (const [k, v] of Object.entries(vars)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+    try {
+      fn();
+    } finally {
+      for (const [k, v] of Object.entries(saved)) {
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+      }
+    }
+  }
+
+  it("runtime prefers the app role, migrations prefer the owner", () => {
+    withEnv({ DATABASE_URL: "postgres://owner", APP_DATABASE_URL: "postgres://app" }, () => {
+      expect(runtimeDatabaseUrl()).toBe("postgres://app");
+      expect(migrationDatabaseUrl()).toBe("postgres://owner");
+    });
+  });
+
+  it("falls back to DATABASE_URL when no app role is configured", () => {
+    withEnv({ DATABASE_URL: "postgres://owner", APP_DATABASE_URL: undefined }, () => {
+      expect(runtimeDatabaseUrl()).toBe("postgres://owner");
+      expect(migrationDatabaseUrl()).toBe("postgres://owner");
+    });
   });
 });

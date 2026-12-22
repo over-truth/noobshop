@@ -1,6 +1,6 @@
-import { eq } from "drizzle-orm";
-import { getDb } from "./db/client";
+import { and, eq } from "drizzle-orm";
 import * as schema from "./db/schema";
+import { withStore } from "./tenant";
 
 // Sends transactional email through Resend when RESEND_API_KEY is set.
 // Otherwise the message is recorded in email_messages with status "logged"
@@ -22,15 +22,26 @@ export type SendEmailInput = {
 };
 
 export async function sendEmail(input: SendEmailInput): Promise<{ status: string }> {
-  const db = await getDb();
   const apiKey = process.env.RESEND_API_KEY;
   const from = process.env.EMAIL_FROM ?? "noobshop <onboarding@resend.dev>";
-  const [record] = await db
-    .insert(schema.emailMessages)
-    .values({ storeId: input.storeId, kind: input.kind, toEmail: input.to, subject: input.subject, html: input.html, status: apiKey ? "queued" : "logged" })
-    .returning();
+  // email_messages is RLS-protected: writes must run inside the store's
+  // tenant transaction or a least-privilege app role will be rejected.
+  const [record] = await withStore(input.storeId, (tx) =>
+    tx
+      .insert(schema.emailMessages)
+      .values({ storeId: input.storeId, kind: input.kind, toEmail: input.to, subject: input.subject, html: input.html, status: apiKey ? "queued" : "logged" })
+      .returning(),
+  );
 
   if (!apiKey) return { status: "logged" };
+
+  const markStatus = (set: Partial<typeof schema.emailMessages.$inferInsert>) =>
+    withStore(input.storeId, (tx) =>
+      tx
+        .update(schema.emailMessages)
+        .set(set)
+        .where(and(eq(schema.emailMessages.id, record.id), eq(schema.emailMessages.storeId, input.storeId))),
+    );
 
   try {
     const res = await fetch("https://api.resend.com/emails", {
@@ -40,13 +51,10 @@ export async function sendEmail(input: SendEmailInput): Promise<{ status: string
     });
     const body = (await res.json()) as { id?: string; message?: string };
     if (!res.ok) throw new Error(body.message ?? `Resend HTTP ${res.status}`);
-    await db.update(schema.emailMessages).set({ status: "sent", providerId: body.id }).where(eq(schema.emailMessages.id, record.id));
+    await markStatus({ status: "sent", providerId: body.id });
     return { status: "sent" };
   } catch (err) {
-    await db
-      .update(schema.emailMessages)
-      .set({ status: "failed", error: err instanceof Error ? err.message : String(err) })
-      .where(eq(schema.emailMessages.id, record.id));
+    await markStatus({ status: "failed", error: err instanceof Error ? err.message : String(err) });
     return { status: "failed" };
   }
 }

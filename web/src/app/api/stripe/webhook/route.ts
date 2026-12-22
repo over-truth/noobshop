@@ -1,8 +1,9 @@
 import Stripe from "stripe";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import * as schema from "@/lib/db/schema";
 import { getDb } from "@/lib/db/client";
-import { findStoreById } from "@/lib/tenant-lookup";
+import { findCheckoutSessionByToken, findStoreById } from "@/lib/tenant-lookup";
+import { withStore } from "@/lib/tenant";
 import { decryptSecret } from "@/lib/crypto";
 import { finalizeOrder } from "@/app/(storefront)/checkout-actions";
 
@@ -41,7 +42,7 @@ export async function POST(request: Request) {
     const session = event.data.object as Stripe.Checkout.Session;
     const checkoutToken = session.metadata?.checkoutToken;
     if (checkoutToken) {
-      const [checkout] = await db.select().from(schema.checkoutSessions).where(eq(schema.checkoutSessions.token, checkoutToken)).limit(1);
+      const checkout = await findCheckoutSessionByToken(checkoutToken);
       if (checkout) {
         await finalizeOrder({
           storeId: store.id,
@@ -54,10 +55,17 @@ export async function POST(request: Request) {
   }
   if (event.type === "charge.refunded") {
     const charge = event.data.object as Stripe.Charge;
-    await db
-      .update(schema.orders)
-      .set({ financialStatus: charge.refunded ? "refunded" : "partially_refunded" })
-      .where(eq(schema.orders.stripePaymentIntentId, String(charge.payment_intent ?? "")));
+    await withStore(store.id, (tx) =>
+      tx
+        .update(schema.orders)
+        .set({ financialStatus: charge.refunded ? "refunded" : "partially_refunded" })
+        .where(
+          and(
+            eq(schema.orders.stripePaymentIntentId, String(charge.payment_intent ?? "")),
+            eq(schema.orders.storeId, store.id),
+          ),
+        ),
+    );
   }
   return new Response(JSON.stringify({ received: true }), { headers: { "content-type": "application/json" } });
 }

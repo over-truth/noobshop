@@ -12,7 +12,11 @@ import { MIGRATIONS } from "./migrations.generated";
 // Database access.
 //
 // - DATABASE_URL set: a served Postgres (self-hosting / production), using the
-//   postgres.js driver with a connection pool.
+//   postgres.js driver with a connection pool. DATABASE_URL is the migration
+//   (owner) connection used by seed/migrate scripts; the web server prefers
+//   APP_DATABASE_URL — a least-privilege, non-superuser app role — when set,
+//   so RLS is actually enforced at runtime. Either variable alone works for
+//   local development.
 // - Otherwise: embedded Postgres (PGlite) with a file-backed data dir, for
 //   local development and the prototype.
 //
@@ -109,8 +113,18 @@ function hookedClient(client: PGlite): PGlite {
   return client;
 }
 
+// Runtime connection for the web server: least-privilege app role first.
+export function runtimeDatabaseUrl(): string | undefined {
+  return process.env.APP_DATABASE_URL ?? process.env.DATABASE_URL;
+}
+
+// Migration (table-owner) connection for seed/migrate scripts.
+export function migrationDatabaseUrl(): string | undefined {
+  return process.env.DATABASE_URL ?? process.env.APP_DATABASE_URL;
+}
+
 export function usingPostgres(): boolean {
-  return Boolean(process.env.DATABASE_URL);
+  return Boolean(runtimeDatabaseUrl());
 }
 
 // Raw SQL through the active driver. postgres.js resolves to the row array
@@ -151,7 +165,7 @@ export async function getDb(): Promise<Db> {
   if (globalForDb.__noobshopDb) return globalForDb.__noobshopDb;
   if (globalForDb.__noobshopDbInit) return globalForDb.__noobshopDbInit;
   globalForDb.__noobshopDbInit = (async () => {
-    const url = process.env.DATABASE_URL;
+    const url = runtimeDatabaseUrl();
     if (url) {
       const client = postgres(url, { max: 10 });
       const db = drizzlePostgres(client, { schema }) as unknown as Db;
@@ -191,8 +205,10 @@ export async function migrate(client?: PGlite): Promise<void> {
 }
 
 // Applies migrations to a served Postgres (used by self-hosted deployments).
+// Runs over the migration (owner) connection: DDL and FORCE ROW LEVEL
+// SECURITY both require the table owner.
 export async function migratePostgres(): Promise<void> {
-  const url = process.env.DATABASE_URL;
+  const url = migrationDatabaseUrl();
   if (!url) throw new Error("DATABASE_URL is not set");
   const client = postgres(url, { max: 1 });
   try {

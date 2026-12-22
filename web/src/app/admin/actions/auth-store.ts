@@ -56,7 +56,7 @@ export async function registerAction(_prev: FormState, formData: FormData): Prom
         trialEndsAt: new Date(Date.now() + 14 * 24 * 3600 * 1000),
       })
       .returning();
-    await db.insert(schema.memberships).values({ storeId: store.id, userId: user.id, role: "owner" });
+    await withStore(store.id, (tx) => tx.insert(schema.memberships).values({ storeId: store.id, userId: user.id, role: "owner" }));
     await createSession(user.id);
     const jar = await cookies();
     jar.set(STORE_COOKIE, store.id, { httpOnly: true, sameSite: "lax", path: "/" });

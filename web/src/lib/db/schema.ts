@@ -557,4 +557,6 @@ export const TENANT_TABLES = [
   "audit_logs",
   "email_messages",
   "media_assets",
+  "themes",
+  "theme_versions",
 ] as const;

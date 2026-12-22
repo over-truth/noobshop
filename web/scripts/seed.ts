@@ -43,7 +43,7 @@ const [store] = await db
     trialEndsAt: new Date(Date.now() + 14 * 24 * 3600 * 1000),
   })
   .returning();
-await db.insert(schema.memberships).values({ storeId: store.id, userId: user.id, role: "owner" });
+await withStore(store.id, (tx) => tx.insert(schema.memberships).values({ storeId: store.id, userId: user.id, role: "owner" }));
 await seedNewStore(store.id);
 
 const productSeed = [
