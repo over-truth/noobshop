@@ -254,7 +254,12 @@ export async function updateTaxAction(_prev: FormState, formData: FormData): Pro
   const defaultRate = Math.round(Number(formData.get("defaultRate") ?? 0) * 100);
   let rates: Record<string, number> = {};
   try {
-    rates = JSON.parse(String(formData.get("rates") ?? "{}"));
+    const parsed = JSON.parse(String(formData.get("rates") ?? "{}")) as Record<string, unknown>;
+    // The form collects percents ({"DE": 19}); store basis points like defaultRateBps.
+    for (const [country, value] of Object.entries(parsed)) {
+      const n = Number(value);
+      if (Number.isFinite(n) && n >= 0) rates[country.toUpperCase()] = Math.round(n * 100);
+    }
   } catch {
     return errorState("税率 JSON 格式错误");
   }

@@ -55,6 +55,7 @@ jobs:
         run: pnpm --filter web exec playwright test
         env:
           E2E_BASE_URL: http://localhost:3000
+          DATABASE_URL: postgresql://postgres@localhost:5432/noobshop
 
   backend-java:
     runs-on: ubuntu-latest

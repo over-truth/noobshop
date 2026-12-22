@@ -1,11 +1,6 @@
 import { requireStore } from "@/lib/auth";
 import { updatePlanAction } from "@/app/admin/actions/auth-store";
-
-const PLANS = [
-  { id: "starter", name: "Starter", price: 29, orders: 500, features: ["1 个店铺", "基础主题组件", "折扣码/订阅/弹窗", "订单导出"] },
-  { id: "growth", name: "Growth", price: 79, orders: 2000, features: ["全部 Starter", "弃单挽回", "多语言/多币种", "开放 API + Webhook", "团队角色"] },
-  { id: "scale", name: "Scale", price: 199, orders: 5000, features: ["全部 Growth", "优先支持", "主题开发者工具", "自定义域名数量不限"] },
-];
+import { PLANS } from "@/lib/plans";
 
 export async function PlanCards() {
   const { store } = await requireStore("settings");
@@ -40,7 +35,7 @@ export async function PlanCards() {
         ))}
       </div>
       <p className="text-xs text-neutral-400">
-        说明：套餐变更会在接入 Stripe 订阅后触发真实扣款；MVP 中仅在本地记录所选套餐。超过订单量上限时提示升级。
+        说明：套餐变更会在接入 Stripe 订阅后触发真实扣款；MVP 中仅在本地记录所选套餐。试用期结束或超过每月订单上限后，店铺将暂停接受新订单，请及时升级套餐。
       </p>
     </div>
   );

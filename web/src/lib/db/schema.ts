@@ -88,6 +88,21 @@ export const sessions = pgTable(
   (t) => [uniqueIndex("sessions_token_uq").on(t.tokenHash)],
 );
 
+// Password-reset tokens (pre-tenant like sessions, so no RLS). Only the
+// SHA-256 hash of the emailed token is stored.
+export const passwordResetTokens = pgTable(
+  "password_reset_tokens",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    tokenHash: text("token_hash").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    usedAt: timestamp("used_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("password_reset_token_hash_uq").on(t.tokenHash), index("password_reset_user_idx").on(t.userId)],
+);
+
 export const domains = pgTable(
   "domains",
   {
@@ -198,6 +213,7 @@ export const checkoutSessions = pgTable(
     shippingRateCents: integer("shipping_rate_cents").notNull().default(0),
     subtotalCents: integer("subtotal_cents").notNull().default(0),
     discountCents: integer("discount_cents").notNull().default(0),
+    taxCents: integer("tax_cents").notNull().default(0),
     totalCents: integer("total_cents").notNull().default(0),
     discountCode: varchar("discount_code", { length: 60 }),
     status: varchar("status", { length: 20 }).notNull().default("open"), // open | completed | abandoned
@@ -222,6 +238,7 @@ export const orders = pgTable(
     subtotalCents: integer("subtotal_cents").notNull().default(0),
     shippingCents: integer("shipping_cents").notNull().default(0),
     discountCents: integer("discount_cents").notNull().default(0),
+    taxCents: integer("tax_cents").notNull().default(0),
     totalCents: integer("total_cents").notNull().default(0),
     financialStatus: varchar("financial_status", { length: 20 }).notNull().default("pending"), // pending | paid | refunded | partially_refunded | voided
     fulfillmentStatus: varchar("fulfillment_status", { length: 20 }).notNull().default("unfulfilled"), // unfulfilled | fulfilled | partially_fulfilled

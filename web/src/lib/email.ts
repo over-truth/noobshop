@@ -8,6 +8,7 @@ import { withStore } from "./tenant";
 
 export type EmailKind =
   | "order_confirmation"
+  | "shipping_confirmation"
   | "abandoned_cart"
   | "newsletter_welcome"
   | "password_reset"

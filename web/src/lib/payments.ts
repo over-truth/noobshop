@@ -27,6 +27,8 @@ export async function createCheckoutSession(opts: {
   lines: CheckoutLine[];
   shippingCents: number;
   discountCents: number;
+  // Exclusive tax charged on top of item prices (0 when prices include tax).
+  taxCents?: number;
   customerEmail: string;
   checkoutToken: string;
   baseUrl: string;
@@ -34,18 +36,42 @@ export async function createCheckoutSession(opts: {
 }): Promise<{ url: string; id: string } | null> {
   const stripe = stripeFor(opts.store);
   if (!stripe) return null;
+  const currency = opts.currency.toLowerCase();
+  const lineItems = opts.lines.map((l) => ({
+    price_data: {
+      currency,
+      product_data: { name: l.name },
+      unit_amount: l.unitAmountCents,
+    },
+    quantity: l.quantity,
+  }));
+  if (opts.taxCents && opts.taxCents > 0) {
+    lineItems.push({
+      price_data: { currency, product_data: { name: "Tax" }, unit_amount: opts.taxCents },
+      quantity: 1,
+    });
+  }
+  // Stripe sessions only apply discounts via coupons: mint a one-time coupon
+  // for this checkout so the charged total matches the order total.
+  const discounts =
+    opts.discountCents > 0
+      ? [
+          {
+            coupon: (
+              await stripe.coupons.create(
+                { amount_off: opts.discountCents, currency, duration: "once" },
+                { idempotencyKey: `discount-${opts.checkoutToken}` },
+              )
+            ).id,
+          },
+        ]
+      : undefined;
   const session = await stripe.checkout.sessions.create(
     {
       mode: "payment",
       customer_email: opts.customerEmail,
-      line_items: opts.lines.map((l) => ({
-        price_data: {
-          currency: opts.currency.toLowerCase(),
-          product_data: { name: l.name },
-          unit_amount: l.unitAmountCents,
-        },
-        quantity: l.quantity,
-      })),
+      line_items: lineItems,
+      ...(discounts ? { discounts } : {}),
       success_url: `${opts.baseUrl}/checkout/complete?token=${opts.checkoutToken}&session_id={CHECKOUT_SESSION_ID}`,
       cancel_url: `${opts.baseUrl}/checkout?store=${opts.store.slug}&canceled=1`,
       metadata: { storeId: opts.store.id, checkoutToken: opts.checkoutToken },

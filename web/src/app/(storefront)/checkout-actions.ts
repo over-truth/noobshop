@@ -2,7 +2,7 @@
 
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import * as schema from "@/lib/db/schema";
 import { findStoreBySlug } from "@/lib/tenant-lookup";
 import { withStore } from "@/lib/tenant";
@@ -14,6 +14,8 @@ import { sendEmail, orderConfirmationEmail } from "@/lib/email";
 import { formatMoney, localized } from "@/lib/utils";
 import { newToken } from "@/lib/crypto";
 import { deliverWebhooksBestEffort } from "@/lib/webhook-dispatch";
+import { computeTax, pickTaxRateBps } from "@/lib/tax";
+import { planAcceptsOrders } from "@/lib/plans";
 
 type CheckoutResult = { error?: string; orderNumber?: number };
 
@@ -53,6 +55,24 @@ export async function placeOrderAction(formData: FormData): Promise<CheckoutResu
   const prepared = await withStore(store.id, async (tx) => {
     const [cart] = await tx.select().from(schema.carts).where(eq(schema.carts.token, cartToken)).limit(1);
     if (!cart) return { error: "Your cart is empty" };
+
+    // Plan gate: trial expiry and monthly order limits stop new checkouts.
+    // findStoreBySlug returns defaults for plan fields, so read the real row.
+    const [realStore] = await tx.select().from(schema.stores).where(eq(schema.stores.id, store.id)).limit(1);
+    const monthStart = new Date();
+    monthStart.setUTCDate(1);
+    monthStart.setUTCHours(0, 0, 0, 0);
+    const [{ value: monthlyOrders }] = await tx
+      .select({ value: sql<number>`count(*)::int` })
+      .from(schema.orders)
+      .where(and(eq(schema.orders.storeId, store.id), sql`${schema.orders.placedAt} >= ${monthStart.toISOString()}`));
+    const gate = planAcceptsOrders({
+      plan: realStore?.plan ?? store.plan,
+      subscriptionStatus: realStore?.subscriptionStatus ?? store.subscriptionStatus,
+      trialEndsAt: realStore?.trialEndsAt ?? null,
+      monthlyOrders: Number(monthlyOrders ?? 0),
+    });
+    if (gate) return { error: gate };
     const items = cart.items as { variantId: string; quantity: number; priceCents: number; title: string }[];
     if (items.length === 0) return { error: "Your cart is empty" };
 
@@ -68,11 +88,29 @@ export async function placeOrderAction(formData: FormData): Promise<CheckoutResu
     const subtotal = items.reduce((n, i) => n + i.priceCents * i.quantity, 0);
     const discount = await evaluateDiscount(tx, store.id, cart.discountCode, subtotal);
     const rate = contact.shippingRateId
-      ? (await tx.select().from(schema.shippingRates).where(eq(schema.shippingRates.id, contact.shippingRateId)).limit(1))[0]
+      ? (
+          await tx
+            .select()
+            .from(schema.shippingRates)
+            .where(and(eq(schema.shippingRates.id, contact.shippingRateId), eq(schema.shippingRates.storeId, store.id)))
+            .limit(1)
+        )[0]
       : await pickShippingRate(tx, store.id, contact.shippingAddress.country, weight, subtotal);
     const shipping = rate?.priceCents ?? 0;
     const discountCents = discount?.discountCents ?? 0;
-    const total = subtotal - discountCents + shipping;
+    const [taxSettings] = await tx
+      .select()
+      .from(schema.taxSettings)
+      .where(eq(schema.taxSettings.storeId, store.id))
+      .limit(1);
+    const taxIncluded = taxSettings?.taxIncluded ?? false;
+    const { taxCents, totalCents: goodsTotal } = computeTax({
+      subtotalCents: subtotal,
+      discountCents,
+      rateBps: pickTaxRateBps(taxSettings, contact.shippingAddress.country),
+      taxIncluded,
+    });
+    const total = goodsTotal + shipping;
 
     const checkoutToken = newToken(16);
     const [checkout] = await tx
@@ -88,23 +126,27 @@ export async function placeOrderAction(formData: FormData): Promise<CheckoutResu
         shippingRateCents: shipping,
         subtotalCents: subtotal,
         discountCents,
+        taxCents,
         totalCents: total,
         discountCode: discount?.code ?? null,
         status: "open",
       })
       .returning();
-    return { checkout, items, subtotal, shipping, discountCents, total, rate };
+    return { checkout, items, subtotal, shipping, discountCents, taxCents, taxIncluded, total, rate };
   });
 
   if ("error" in prepared && prepared.error) return { error: prepared.error };
   if (!("checkout" in prepared) || !prepared.checkout) return { error: "Checkout could not be created" };
-  const { checkout, items, subtotal, shipping, discountCents, total } = prepared;
+  const { checkout, items, subtotal, shipping, discountCents, taxCents, taxIncluded, total } = prepared;
 
   const stripeSession = await createCheckoutSession({
     store,
     lines: items.map((i) => ({ name: i.title, unitAmountCents: i.priceCents, quantity: i.quantity })),
     shippingCents: shipping,
     discountCents,
+    // Included taxes are already inside item prices; exclusive taxes are a
+    // separate Stripe line item so the charged total matches `total`.
+    taxCents: taxIncluded ? 0 : taxCents,
     customerEmail: contact.email,
     checkoutToken: checkout.token,
     baseUrl,
@@ -158,6 +200,7 @@ export async function finalizeOrder(opts: {
         subtotalCents: checkout.subtotalCents,
         shippingCents: checkout.shippingRateCents,
         discountCents: checkout.discountCents,
+        taxCents: checkout.taxCents,
         totalCents: checkout.totalCents,
         financialStatus: "paid",
         fulfillmentStatus: "unfulfilled",
@@ -195,7 +238,12 @@ export async function finalizeOrder(opts: {
       await tx
         .update(schema.discounts)
         .set({ usedCount: sql`${schema.discounts.usedCount} + 1` })
-        .where(eq(schema.discounts.storeId, opts.storeId));
+        .where(
+          and(
+            eq(schema.discounts.storeId, opts.storeId),
+            sql`upper(${schema.discounts.code}) = ${checkout.discountCode.toUpperCase()}`,
+          ),
+        );
     }
 
     await tx

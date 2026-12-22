@@ -10,6 +10,7 @@ import { decryptSecret } from "@/lib/crypto";
 import { formatMoney } from "@/lib/utils";
 import { CheckoutForm } from "@/lib/theme/checkout-form";
 import { isLiveStripe } from "@/lib/payments";
+import { computeTax, pickTaxRateBps } from "@/lib/tax";
 
 export default async function CheckoutPage({ searchParams }: PageProps<"/checkout">) {
   const sp = await searchParams;
@@ -27,15 +28,25 @@ export default async function CheckoutPage({ searchParams }: PageProps<"/checkou
     const subtotal = items.reduce((n, i) => n + i.priceCents * i.quantity, 0);
     const discount = await evaluateDiscount(tx, store.id, cart.discountCode, subtotal);
     const rates = await tx.select().from(schema.shippingRates).where(eq(schema.shippingRates.storeId, store.id));
-    return { cart, items, subtotal, discount, rates };
+    const [taxSettings] = await tx.select().from(schema.taxSettings).where(eq(schema.taxSettings.storeId, store.id)).limit(1);
+    return { cart, items, subtotal, discount, rates, taxSettings };
   });
   if (!data) redirect(`/cart?store=${slug}`);
 
-  const { items, subtotal, discount, rates } = data;
+  const { items, subtotal, discount, rates, taxSettings } = data;
   const discountCents = discount?.discountCents ?? 0;
   const defaultRate = await withStore(store.id, (tx) => pickShippingRate(tx, store.id, "US", 0, subtotal));
   const shipping = defaultRate?.priceCents ?? 0;
-  const total = subtotal - discountCents + shipping;
+  // Estimated with the US/default rate (the shipping estimate above does the
+  // same); the final tax is computed from the actual shipping country.
+  const taxIncluded = taxSettings?.taxIncluded ?? false;
+  const { taxCents, totalCents: goodsTotal } = computeTax({
+    subtotalCents: subtotal,
+    discountCents,
+    rateBps: pickTaxRateBps(taxSettings, "US"),
+    taxIncluded,
+  });
+  const total = goodsTotal + shipping;
   const stripeReady = Boolean(decryptSecret(store.stripeSecretKeyEnc) && store.stripePublishableKey);
 
   return (
@@ -66,6 +77,9 @@ export default async function CheckoutPage({ searchParams }: PageProps<"/checkou
             <div className="flex justify-between text-green-700"><dt>Discount {discount?.code}</dt><dd>-{formatMoney(discountCents, store.baseCurrency)}</dd></div>
           )}
           <div className="flex justify-between"><dt>Shipping</dt><dd>{shipping === 0 ? "Free" : formatMoney(shipping, store.baseCurrency)}</dd></div>
+          {taxCents > 0 && (
+            <div className="flex justify-between"><dt>{taxIncluded ? "Tax (included)" : "Estimated tax"}</dt><dd>{formatMoney(taxCents, store.baseCurrency)}</dd></div>
+          )}
           <div className="flex justify-between border-t pt-2 text-base font-medium"><dt>Total</dt><dd>{formatMoney(total, store.baseCurrency)}</dd></div>
         </dl>
         {!stripeReady && (

@@ -40,7 +40,7 @@ export async function fulfillOrderAction(_prev: FormState, formData: FormData): 
     if (result.email) {
       const { sendEmail, shippingConfirmationEmail } = await import("@/lib/email");
       const email = shippingConfirmationEmail(store.name, result.number, { company: trackingCompany, number: trackingNumber, url: trackingUrl });
-      await sendEmail({ storeId: store.id, kind: "order_confirmation", to: result.email, subject: email.subject, html: email.html });
+      await sendEmail({ storeId: store.id, kind: "shipping_confirmation", to: result.email, subject: email.subject, html: email.html });
     }
     await deliverWebhooksBestEffort(store.id, "order.fulfilled", { orderId, trackingNumber });
   }

@@ -74,4 +74,30 @@ test.describe("storefront checkout", () => {
     await page.goto(`/products/${slug}`);
     await expect(page.getByRole("heading", { name: "E2E Widget" })).toBeVisible();
   });
+
+  test("store stops accepting orders after the trial expires", async ({ page }) => {
+    test.skip(!process.env.DATABASE_URL, "needs DATABASE_URL to expire the trial");
+    const postgres = (await import("postgres")).default;
+    const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
+    const [original] = await sql`SELECT trial_ends_at FROM stores WHERE slug = 'demo'`;
+    try {
+      await sql`UPDATE stores SET trial_ends_at = now() - interval '1 day' WHERE slug = 'demo'`;
+
+      await page.goto("/products/linen-tote");
+      await page.getByRole("button", { name: "Add to cart" }).click();
+      await expect(page.getByText("Added to cart")).toBeVisible();
+      await page.goto("/checkout");
+      await page.fill('input[name="email"]', "gate-buyer@example.com");
+      await page.fill('input[name="firstName"]', "Alex");
+      await page.fill('input[name="lastName"]', "Buyer");
+      await page.fill('input[name="address1"]', "1 Main St");
+      await page.fill('input[name="city"]', "Austin");
+      await page.fill('input[name="postalCode"]', "73301");
+      await page.getByRole("button", { name: /Place order|Continue to payment/ }).click();
+      await expect(page.getByText(/not accepting new orders/)).toBeVisible();
+    } finally {
+      await sql`UPDATE stores SET trial_ends_at = ${original.trial_ends_at} WHERE slug = 'demo'`;
+      await sql.end();
+    }
+  });
 });

@@ -15,6 +15,8 @@ export default async function LoginPage() {
       </div>
       <p className="mt-4 text-center text-sm text-neutral-500">
         还没有账号？<Link href="/register" className="underline">注册开店</Link>
+        {" · "}
+        <Link href="/forgot-password" className="underline">忘记密码</Link>
       </p>
     </div>
   );

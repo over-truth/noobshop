@@ -1,11 +1,12 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { and, eq, gt, sql } from "drizzle-orm";
+import { and, eq, gt, isNull, sql } from "drizzle-orm";
 import { getDb } from "./db/client";
 import * as schema from "./db/schema";
 import { hashPassword, newToken, sha256, verifyPassword } from "./crypto";
 import { withStore } from "./tenant";
 import { withDbLock } from "./db/client";
+import { sendEmail } from "./email";
 
 export const SESSION_COOKIE = "noobshop_session";
 export const STORE_COOKIE = "noobshop_store";
@@ -52,6 +53,58 @@ export async function loginUser(email: string, password: string) {
   const [user] = await db.select().from(schema.users).where(sql`lower(${schema.users.email}) = ${email.toLowerCase()}`).limit(1);
   if (!user || !verifyPassword(password, user.passwordHash)) throw new Error("邮箱或密码不正确");
   return user;
+}
+
+// Password reset. Enumeration-safe at the action layer: unknown emails and
+// users without a store membership silently produce no email.
+export async function requestPasswordReset(emailRaw: string): Promise<boolean> {
+  const email = emailRaw.trim().toLowerCase();
+  const db = await getDb();
+  const [user] = await db.select().from(schema.users).where(sql`lower(${schema.users.email}) = ${email}`).limit(1);
+  if (!user) return false;
+  const memberships = await membershipsForUser(user.id);
+  const storeId = memberships[0]?.store.id;
+  if (!storeId) return false;
+
+  await db
+    .update(schema.passwordResetTokens)
+    .set({ usedAt: new Date() })
+    .where(and(eq(schema.passwordResetTokens.userId, user.id), isNull(schema.passwordResetTokens.usedAt)));
+  const token = newToken(32);
+  await db.insert(schema.passwordResetTokens).values({
+    userId: user.id,
+    tokenHash: sha256(token),
+    expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+  });
+  const base = process.env.APP_URL ?? "http://localhost:3000";
+  await sendEmail({
+    storeId,
+    kind: "password_reset",
+    to: user.email,
+    subject: "Reset your noobshop password",
+    html: `<div style="font-family:system-ui,sans-serif;max-width:560px;margin:0 auto;padding:24px">
+      <h2 style="margin:0 0 16px">重置密码</h2>
+      <p>点击下方链接设置新密码（1 小时内有效）。</p>
+      <p><a href="${base}/reset-password?token=${token}">设置新密码</a></p>
+      <p style="color:#888;font-size:12px">如果不是你本人申请的，请忽略这封邮件。</p>
+    </div>`,
+  });
+  return true;
+}
+
+export async function resetPasswordWithToken(token: string, newPassword: string): Promise<void> {
+  if (newPassword.length < 8) throw new Error("密码至少 8 位");
+  const db = await getDb();
+  const [row] = await db
+    .select()
+    .from(schema.passwordResetTokens)
+    .where(eq(schema.passwordResetTokens.tokenHash, sha256(token)))
+    .limit(1);
+  if (!row || row.usedAt || row.expiresAt < new Date()) throw new Error("链接已失效，请重新申请");
+  await db.update(schema.users).set({ passwordHash: hashPassword(newPassword) }).where(eq(schema.users.id, row.userId));
+  await db.update(schema.passwordResetTokens).set({ usedAt: new Date() }).where(eq(schema.passwordResetTokens.id, row.id));
+  // Force re-login everywhere with the old password.
+  await db.delete(schema.sessions).where(eq(schema.sessions.userId, row.userId));
 }
 
 export async function createSession(userId: string): Promise<void> {

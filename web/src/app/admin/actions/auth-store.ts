@@ -13,6 +13,8 @@ import {
   getActiveStore,
   loginUser,
   registerUser,
+  requestPasswordReset,
+  resetPasswordWithToken,
   requireStore,
 } from "@/lib/auth";
 import { withStore } from "@/lib/tenant";
@@ -77,6 +79,27 @@ export async function loginAction(_prev: FormState, formData: FormData): Promise
     return errorState(err instanceof Error ? err.message : "登录失败");
   }
   redirect("/admin");
+}
+
+export async function forgotPasswordAction(_prev: FormState, formData: FormData): Promise<FormState> {
+  const email = String(formData.get("email") ?? "");
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return errorState("邮箱格式不正确");
+  await requestPasswordReset(email);
+  // Same message either way so the form cannot be used to probe accounts.
+  return { ok: true, message: "如果该邮箱已注册，您将收到一封密码重置邮件，请检查收件箱。" };
+}
+
+export async function resetPasswordAction(_prev: FormState, formData: FormData): Promise<FormState> {
+  const token = String(formData.get("token") ?? "");
+  const password = String(formData.get("password") ?? "");
+  const confirm = String(formData.get("confirm") ?? "");
+  if (password !== confirm) return errorState("两次输入的密码不一致");
+  try {
+    await resetPasswordWithToken(token, password);
+  } catch (err) {
+    return errorState(err instanceof Error ? err.message : "重置失败");
+  }
+  redirect("/login");
 }
 
 export async function logoutAction(): Promise<void> {

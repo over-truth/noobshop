@@ -65,6 +65,45 @@ test.describe("merchant admin", () => {
     await page.waitForURL(/\/checkout\/thanks/);
     await expect(page.getByRole("heading", { name: "Thank you!" })).toBeVisible();
   });
+
+  test("checkout adds exclusive tax on top of prices", async ({ page }) => {
+    test.skip(!process.env.DATABASE_URL, "needs DATABASE_URL to assert the stored tax");
+    const postgres = (await import("postgres")).default;
+    const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
+    const setTaxRate = async (rate: string) => {
+      await page.goto("/admin/settings/taxes");
+      await page.fill('input[name="defaultRate"]', rate);
+      const included = page.locator('input[name="taxIncluded"]');
+      if (await included.isChecked()) await included.uncheck();
+      await page.getByRole("button", { name: "保存" }).click();
+      await expect(page.getByText("税费设置已保存")).toBeVisible();
+    };
+    try {
+      await login(page, "demo@noobshop.dev", "demo12345");
+      await setTaxRate("10");
+
+      await page.goto("/products/linen-tote");
+      await page.getByRole("button", { name: "Add to cart" }).click();
+      await expect(page.getByText("Added to cart")).toBeVisible();
+      await page.goto("/checkout");
+      await page.fill('input[name="email"]', "tax-buyer@example.com");
+      await page.fill('input[name="firstName"]', "Alex");
+      await page.fill('input[name="lastName"]', "Buyer");
+      await page.fill('input[name="address1"]', "1 Main St");
+      await page.fill('input[name="city"]', "Austin");
+      await page.fill('input[name="postalCode"]', "73301");
+      await page.getByRole("button", { name: /Place order|Continue to payment/ }).click();
+      await page.waitForURL(/\/checkout\/thanks/);
+
+      // $38.00 tote + 10% tax ($3.80) + $5.00 US shipping = $46.80.
+      const rows = await sql`SELECT tax_cents, total_cents FROM orders WHERE email = 'tax-buyer@example.com' ORDER BY placed_at DESC LIMIT 1`;
+      expect(Number(rows[0].tax_cents)).toBe(380);
+      expect(Number(rows[0].total_cents)).toBe(4680);
+    } finally {
+      await setTaxRate("0").catch(() => {});
+      await sql.end();
+    }
+  });
 });
 
 test.describe("team roles", () => {
